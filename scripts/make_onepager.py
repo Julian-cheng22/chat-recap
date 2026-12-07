@@ -1,6 +1,6 @@
 """One-slide summary for the class master deck (slides/chat_recap_onepager.pptx).
 
-Usage:  python scripts/make_onepager.py [--endpoint http://136.65.116.128] [--ldap cheng.q]
+Usage:  python scripts/make_onepager.py [--endpoint http://136.65.116.128] [--ldap cheng.qin]
 """
 import argparse
 import json
@@ -56,7 +56,7 @@ def para(tf, parts, size=13, color=DARK, space=3, first=False, bullet=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--endpoint", default="http://136.65.116.128")
-    ap.add_argument("--ldap", default="")
+    ap.add_argument("--ldap", default="cheng.qin")
     args = ap.parse_args()
     ev = json.loads((RES / "eval.json").read_text())
     eda = json.loads((RES / "eda_stats.json").read_text())
