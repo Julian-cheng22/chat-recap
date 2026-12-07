@@ -30,6 +30,7 @@ WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 REPO = "https://github.com/Julian-cheng22/chat-recap"
 SAMSUM = "https://huggingface.co/datasets/knkarthick/samsum"
 DIALOGSUM = "https://huggingface.co/datasets/knkarthick/dialogsum"
+ICONS = config.ROOT / "slides" / "icons"
 
 
 def shape(slide, kind, left, top, width, height, fill, line=None, radius=None):
@@ -88,6 +89,10 @@ def arrow(slide, x1, y, x2):
     ln.append(ln.makeelement("{http://schemas.openxmlformats.org/drawingml/2006/main}tailEnd", {"type": "triangle"}))
 
 
+def icon(slide, name, left, top, size):
+    slide.shapes.add_picture(str(ICONS / f"{name}.png"), Inches(left), Inches(top), height=Inches(size))
+
+
 def bubble(slide, top, user=True, height=0.45, fill=None):
     left, width = (9.55, 3.2) if user else (8.6, 3.75)
     b = shape(slide, MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height,
@@ -116,10 +121,11 @@ def main():
     # Header band
     shape(s, MSO_SHAPE.RECTANGLE, 0, 0, 13.333, 1.15, NAVY)
     shape(s, MSO_SHAPE.RECTANGLE, 0, 1.15, 13.333, 0.07, TEAL)
-    tf = textbox(s, 0.45, 0.14, 9.6, 0.6)
+    icon(s, "chat", 0.42, 0.2, 0.75)
+    tf = textbox(s, 1.32, 0.14, 8.8, 0.6)
     runs(tf, [("Chat Recap", {"b", "white"}), ("   RAG over group chats that shows its sources", {"white"})],
          size=26, first=True)
-    tf = textbox(s, 0.47, 0.72, 9.5, 0.35)
+    tf = textbox(s, 1.34, 0.72, 8.8, 0.35)
     who = "Qingyu Cheng" + (f" (@{args.ldap})" if args.ldap else "")
     runs(tf, [(who, {"b", "white"}), ("  ·  CS 6120 Fall 2026", {"white"})], size=13, first=True)
     badge = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 10.2, 0.3, 2.75, 0.55, TEAL, radius=0.5)
@@ -127,28 +133,31 @@ def main():
     runs(badge.text_frame, [("Every sentence → a chat line", {"b", "white"})], size=12,
          align=PP_ALIGN.CENTER, first=True)
 
-    # Problem + data
-    tf = textbox(s, 0.45, 1.42, 7.6, 1.45)
-    runs(tf, [("Problem  ", {"b", "teal"}),
-              ("Group chats bury who agreed to do what. LLM recaps help, but they invent names, tasks and "
-               "deadlines, and you can't tell which parts are true.", set())], size=13, first=True, space=6)
-    runs(tf, [("Data  ", {"b", "teal"}), ("SAMSum", SAMSUM), (" + ", set()), ("DialogSum", DIALOGSUM),
-              (f": {eda['dialogues']:,} chats · {eda['lines']:,} messages · {eda['passages']:,} passages", set())],
-         size=13, space=6)
-    runs(tf, [("Hard part  ", {"b", "orange"}),
-              ("short, slangy chats where many conversations share the same first names, "
-               "and no gold labels for action items", set())], size=13)
+    # Problem / data / hard part, one row each with an icon
+    rows = [(1.42, "warning", [("Problem  ", {"b", "teal"}),
+             ("Group chats bury who agreed to do what. LLM recaps help, but they invent names, tasks and "
+              "deadlines, and you can't tell which parts are true.", set())]),
+            (2.03, "books", [("Data  ", {"b", "teal"}), ("SAMSum", SAMSUM), (" + ", set()), ("DialogSum", DIALOGSUM),
+             (f": {eda['dialogues']:,} chats · {eda['lines']:,} messages · {eda['passages']:,} passages", set())]),
+            (2.4, "puzzle", [("Hard part  ", {"b", "orange"}),
+             ("short, slangy chats where many conversations share the same first names, "
+              "and no gold labels for action items", set())])]
+    for top, ic, parts in rows:
+        icon(s, ic, 0.45, top + 0.01, 0.27)
+        runs(textbox(s, 0.85, top, 7.2, 0.55), parts, size=13, first=True)
 
     # Pipeline
-    y, h, w, gap = 3.05, 0.95, 1.62, 0.37
+    y, h, w, gap = 3.03, 1.2, 1.62, 0.37
     x = 0.45
-    steps = [("28.5k chats", "8-turn passages,\nexact line numbers", PANEL),
-             ("Hybrid search", "BM25 + embeddings,\nfused with RRF", PANEL),
-             ("Llama 3.2 3B", "local (Ollama),\nJSON + citations", PANEL),
-             ("Verify in code", "support · person ·\ndeadline · confidence", TEAL_LIGHT)]
-    for i, (head, sub, fill) in enumerate(steps):
+    steps = [("28.5k chats", "8-turn passages,\nexact line numbers", PANEL, "books"),
+             ("Hybrid search", "BM25 + embeddings,\nfused with RRF", PANEL, "search"),
+             ("Llama 3.2 3B", "local (Ollama),\nJSON + citations", PANEL, "brain"),
+             ("Verify in code", "support · person ·\ndeadline · confidence", TEAL_LIGHT, "check")]
+    for i, (head, sub, fill, ic) in enumerate(steps):
         box = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, h, fill, line=TEAL if i == 3 else None, radius=0.15)
-        box.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+        box.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
+        box.text_frame.margin_bottom = Inches(0.1)
+        icon(s, ic, x + w / 2 - 0.18, y + 0.09, 0.36)
         runs(box.text_frame, [(head, {"b"})], size=13, align=PP_ALIGN.CENTER, first=True, space=1)
         runs(box.text_frame, [(sub, {"grey"})], size=10, align=PP_ALIGN.CENTER)
         if i < 3:
@@ -162,19 +171,21 @@ def main():
              (f"{items['verified']}/{items['proposed']}", "action items pass\nverification", TEAL)]
     x = 0.45
     for big, label, col in stats:
-        tile = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, 4.25, w, 1.45, WHITE, line=col, radius=0.12)
+        tile = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, 4.38, w, 1.28, WHITE, line=col, radius=0.12)
         tile.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
         runs(tile.text_frame, [(big, {"b"})], size=30, color=col, align=PP_ALIGN.CENTER, first=True, space=0)
         runs(tile.text_frame, [(label, {"grey"})], size=10, align=PP_ALIGN.CENTER)
         x += w + gap
     z, g = rc["samsum/zero_shot"]["rougeL"][0], rc["samsum/rag_k3"]["rougeL"][0]
-    tf = textbox(s, 0.45, 5.82, 7.6, 0.35)
+    icon(s, "sparkles", 0.45, 5.79, 0.25)
+    tf = textbox(s, 0.8, 5.78, 7.3, 0.35)
     runs(tf, [("Summaries: ", {"b"}), (f"retrieved examples lift SAMSum ROUGE-L {z:.3f} → {g:.3f}  ·  "
                                       "95% CIs in the writeup", {"grey"})], size=11, first=True)
 
     # Demo card: what the live demo returns
     shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 8.45, 1.42, 4.45, 4.8, PANEL, radius=0.05)
-    tf = textbox(s, 8.65, 1.52, 4.1, 0.35)
+    icon(s, "rocket", 8.65, 1.53, 0.3)
+    tf = textbox(s, 9.05, 1.52, 3.7, 0.35)
     runs(tf, [("TRY IT LIVE", {"b", "teal"}), ("   answers from the demo", {"grey"})], size=12, first=True)
 
     t = bubble(s, 1.95)
@@ -194,13 +205,15 @@ def main():
     t = bubble(s, 4.78)
     runs(t, [("What's the best burrito in Boston?", {"white"})], size=12, first=True)
     t = bubble(s, 5.31, user=False, height=0.55, fill=RED_LIGHT)
+    icon(s, "no", 12.45, 5.43, 0.3)
     runs(t, [("I could not find this in the chat archive.", {"i"}), ("  ● none", {"b", "red"})],
          size=12, first=True)
 
     # Recap strip + links
     strip = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 0.45, 6.3, 7.6, 0.8, ORANGE_LIGHT, radius=0.2)
     strip.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
-    strip.text_frame.margin_left = Inches(0.18)
+    strip.text_frame.margin_left = Inches(0.75)
+    icon(s, "memo", 0.62, 6.48, 0.44)
     runs(strip.text_frame, [("Recap a chat: ", {"b", "orange"}),
                             ("paste any “Name: message” chat → summary + who / what / when action items, "
                              "each checked against the line it came from", set())], size=12, first=True)
