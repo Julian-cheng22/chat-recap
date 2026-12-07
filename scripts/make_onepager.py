@@ -9,48 +9,92 @@ from pathlib import Path
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from chatrecap import config  # noqa: E402
 
 RES = config.ROOT / "results"
-DARK, ACCENT, GREY = RGBColor(0x22, 0x2B, 0x3A), RGBColor(0x1F, 0x6F, 0xB2), RGBColor(0x5A, 0x63, 0x70)
-BAR, BOX = RGBColor(0x3C, 0x3C, 0x3C), RGBColor(0xE3, 0xEF, 0xDB)
+NAVY = RGBColor(0x1B, 0x26, 0x3B)
+TEAL = RGBColor(0x0E, 0x9F, 0x8E)
+TEAL_LIGHT = RGBColor(0xD8, 0xF2, 0xEE)
+ORANGE = RGBColor(0xF2, 0x8C, 0x28)
+ORANGE_LIGHT = RGBColor(0xFD, 0xEB, 0xD7)
+RED_LIGHT = RGBColor(0xFB, 0xE0, 0xDD)
+RED = RGBColor(0xC0, 0x39, 0x2B)
+GREY = RGBColor(0x5F, 0x68, 0x75)
+PANEL = RGBColor(0xF3, 0xF5, 0xF8)
+WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 REPO = "https://github.com/Julian-cheng22/chat-recap"
 SAMSUM = "https://huggingface.co/datasets/knkarthick/samsum"
 DIALOGSUM = "https://huggingface.co/datasets/knkarthick/dialogsum"
 
 
-def textbox(slide, left, top, width, height):
-    tf = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height)).text_frame
+def shape(slide, kind, left, top, width, height, fill, line=None, radius=None):
+    s = slide.shapes.add_shape(kind, Inches(left), Inches(top), Inches(width), Inches(height))
+    s.shadow.inherit = False
+    if fill is None:
+        s.fill.background()
+    else:
+        s.fill.solid()
+        s.fill.fore_color.rgb = fill
+    if line is None:
+        s.line.fill.background()
+    else:
+        s.line.color.rgb = line
+        s.line.width = Pt(1.25)
+    if radius is not None and kind == MSO_SHAPE.ROUNDED_RECTANGLE:
+        s.adjustments[0] = radius
+    tf = s.text_frame
     tf.word_wrap = True
-    return tf
+    for m in ("margin_left", "margin_right", "margin_top", "margin_bottom"):
+        setattr(tf, m, Inches(0.08))
+    return s
 
 
-def para(tf, parts, size=13, color=DARK, space=3, first=False, bullet=False):
-    """parts: list of (text, style) where style is a set of 'b', 'i', 'a' (accent) or a URL for a link."""
+def runs(tf, parts, size=12, color=NAVY, align=PP_ALIGN.LEFT, first=False, space=2):
+    """parts: list of (text, style); style is a set of b / i / teal / orange / grey / white / red, or a URL."""
     p = tf.paragraphs[0] if first else tf.add_paragraph()
-    p.space_after = Pt(space)
-    p.alignment = PP_ALIGN.LEFT
-    if bullet:
-        parts = [("• ", set())] + parts
+    p.alignment, p.space_after = align, Pt(space)
     for text, style in parts:
         r = p.add_run()
         r.text = text
-        r.font.size, r.font.color.rgb = Pt(size), color
+        r.font.size, r.font.color.rgb, r.font.name = Pt(size), color, "Calibri"
         if isinstance(style, str):
             r.hyperlink.address = style
-            r.font.color.rgb = ACCENT
-            r.font.underline = True
-        else:
-            r.font.bold = "b" in style
-            r.font.italic = "i" in style
-            if "a" in style:
-                r.font.color.rgb = ACCENT
+            r.font.color.rgb, r.font.underline = TEAL, True
+            continue
+        r.font.bold, r.font.italic = "b" in style, "i" in style
+        for key, col in (("teal", TEAL), ("orange", ORANGE), ("grey", GREY), ("white", WHITE), ("red", RED)):
+            if key in style:
+                r.font.color.rgb = col
     return p
+
+
+def textbox(slide, left, top, width, height):
+    tf = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height)).text_frame
+    tf.word_wrap = True
+    for m in ("margin_left", "margin_right", "margin_top", "margin_bottom"):
+        setattr(tf, m, Inches(0.02))
+    return tf
+
+
+def arrow(slide, x1, y, x2):
+    c = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x1), Inches(y), Inches(x2), Inches(y))
+    c.line.color.rgb, c.line.width = GREY, Pt(2)
+    ln = c.line._get_or_add_ln()
+    ln.append(ln.makeelement("{http://schemas.openxmlformats.org/drawingml/2006/main}tailEnd", {"type": "triangle"}))
+
+
+def bubble(slide, top, user=True, height=0.45, fill=None):
+    left, width = (9.55, 3.2) if user else (8.6, 3.75)
+    b = shape(slide, MSO_SHAPE.ROUNDED_RECTANGLE, left, top, width, height,
+              fill or (NAVY if user else WHITE), radius=0.3)
+    b.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    b.text_frame.margin_left = b.text_frame.margin_right = Inches(0.14)
+    return b.text_frame
 
 
 def main():
@@ -62,84 +106,107 @@ def main():
     eda = json.loads((RES / "eda_stats.json").read_text())
     r, a, rc = ev["retrieval"], ev["abstention"], ev["recap"]
     items = rc["action_items"]
+    n_in = a["in_scope"]["answered"] + a["in_scope"]["abstained"]
+    n_out = a["out_of_scope"]["answered"] + a["out_of_scope"]["abstained"]
 
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
     s = prs.slides.add_slide(prs.slide_layouts[6])
 
-    # Title bar
-    bar = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, Inches(0.95))
-    bar.fill.solid()
-    bar.fill.fore_color.rgb = BAR
-    bar.line.fill.background()
-    tf = bar.text_frame
-    tf.margin_left = Inches(0.45)
-    para(tf, [("Chat Recap: chat summaries and answers you can check", {"b"})], size=26,
-         color=RGBColor(0xFF, 0xFF, 0xFF), first=True)
-    tf = textbox(s, 0.45, 1.0, 8.0, 0.4)
+    # Header band
+    shape(s, MSO_SHAPE.RECTANGLE, 0, 0, 13.333, 1.15, NAVY)
+    shape(s, MSO_SHAPE.RECTANGLE, 0, 1.15, 13.333, 0.07, TEAL)
+    tf = textbox(s, 0.45, 0.14, 9.6, 0.6)
+    runs(tf, [("Chat Recap", {"b", "white"}), ("   RAG over group chats that shows its sources", {"white"})],
+         size=26, first=True)
+    tf = textbox(s, 0.47, 0.72, 9.5, 0.35)
     who = "Qingyu Cheng" + (f" (@{args.ldap})" if args.ldap else "")
-    para(tf, [(who, {"b"}), ("  ·  CS 6120 Fall 2026  ·  solo project", set())], size=13, color=GREY, first=True)
+    runs(tf, [(who, {"b", "white"}), ("  ·  CS 6120 Fall 2026", {"white"})], size=13, first=True)
+    badge = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 10.2, 0.3, 2.75, 0.55, TEAL, radius=0.5)
+    badge.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    runs(badge.text_frame, [("Every sentence → a chat line", {"b", "white"})], size=12,
+         align=PP_ALIGN.CENTER, first=True)
 
-    # Left column
-    tf = textbox(s, 0.45, 1.45, 7.9, 5.4)
-    para(tf, [("Background", {"b", "a"})], size=15, first=True)
-    para(tf, [("Group chats bury decisions and tasks, and LLM recaps invent names, tasks and deadlines. "
-               "Chat Recap answers questions over a chat archive and recaps a pasted chat; ", set()),
-              ("every sentence cites the exact chat lines", {"b"}),
-              (", and it says “I could not find this” when the archive has no answer.", set())], size=13, space=8)
+    # Problem + data
+    tf = textbox(s, 0.45, 1.42, 7.6, 1.45)
+    runs(tf, [("Problem  ", {"b", "teal"}),
+              ("Group chats bury who agreed to do what. LLM recaps help, but they invent names, tasks and "
+               "deadlines, and you can't tell which parts are true.", set())], size=13, first=True, space=6)
+    runs(tf, [("Data  ", {"b", "teal"}), ("SAMSum", SAMSUM), (" + ", set()), ("DialogSum", DIALOGSUM),
+              (f": {eda['dialogues']:,} chats · {eda['lines']:,} messages · {eda['passages']:,} passages", set())],
+         size=13, space=6)
+    runs(tf, [("Hard part  ", {"b", "orange"}),
+              ("short, slangy chats where many conversations share the same first names, "
+               "and no gold labels for action items", set())], size=13)
 
-    para(tf, [("Data", {"b", "a"})], size=15)
-    para(tf, [("SAMSum", SAMSUM), (" + ", set()), ("DialogSum", DIALOGSUM),
-              (f": {eda['dialogues']:,} conversations, {eda['lines']:,} messages → "
-               f"{eda['passages']:,} passages (8 turns, 2-turn overlap so citations point to exact lines)", set())],
-         size=13, bullet=True)
-    para(tf, [("Hard part: short, informal chats where many conversations share the same first names, "
-               "and no gold labels for action items", set())], size=13, bullet=True, space=8)
+    # Pipeline
+    y, h, w, gap = 3.05, 0.95, 1.62, 0.37
+    x = 0.45
+    steps = [("28.5k chats", "8-turn passages,\nexact line numbers", PANEL),
+             ("Hybrid search", "BM25 + embeddings,\nfused with RRF", PANEL),
+             ("Llama 3.2 3B", "local (Ollama),\nJSON + citations", PANEL),
+             ("Verify in code", "support · person ·\ndeadline · confidence", TEAL_LIGHT)]
+    for i, (head, sub, fill) in enumerate(steps):
+        box = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, h, fill, line=TEAL if i == 3 else None, radius=0.15)
+        box.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+        runs(box.text_frame, [(head, {"b"})], size=13, align=PP_ALIGN.CENTER, first=True, space=1)
+        runs(box.text_frame, [(sub, {"grey"})], size=10, align=PP_ALIGN.CENTER)
+        if i < 3:
+            arrow(s, x + w + 0.04, y + h / 2, x + w + gap - 0.04)
+        x += w + gap
 
-    para(tf, [("How it works", {"b", "a"})], size=15)
-    para(tf, [("Hybrid retrieval: BM25 + nomic-embed vectors, fused with RRF", set())], size=13, bullet=True)
-    para(tf, [("Llama 3.2 3B on Ollama (local, JSON output) → code checks every sentence and action item "
-               "(cited line, person, deadline) and sets a confidence label", set())], size=13, bullet=True, space=8)
-
-    para(tf, [("Results", {"b", "a"})], size=15)
-    para(tf, [(f"Retrieval recall@5 = {r['hybrid']['recall@5']:.3f}", {"b"}), (f" ({r['n_queries']} queries)", set())],
-         size=13, bullet=True)
-    n_in = a["in_scope"]["answered"] + a["in_scope"]["abstained"]
-    n_out = a["out_of_scope"]["answered"] + a["out_of_scope"]["abstained"]
-    para(tf, [(f"In-archive questions: {a['in_scope']['cited_right_conversation']}/{n_in} answered with the right "
-               f"conversation cited; out-of-archive: {a['out_of_scope']['abstained']}/{n_out} refused", set())],
-         size=13, bullet=True)
+    # Stat tiles
+    stats = [(f"{r['hybrid']['recall@5']:.3f}", "retrieval recall@5", TEAL),
+             (f"{a['in_scope']['cited_right_conversation']}/{n_in}", "in-archive answers\ncite the right chat", TEAL),
+             (f"{a['out_of_scope']['abstained']}/{n_out}", "out-of-archive\nquestions refused", ORANGE),
+             (f"{items['verified']}/{items['proposed']}", "action items pass\nverification", TEAL)]
+    x = 0.45
+    for big, label, col in stats:
+        tile = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, 4.25, w, 1.45, WHITE, line=col, radius=0.12)
+        tile.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+        runs(tile.text_frame, [(big, {"b"})], size=30, color=col, align=PP_ALIGN.CENTER, first=True, space=0)
+        runs(tile.text_frame, [(label, {"grey"})], size=10, align=PP_ALIGN.CENTER)
+        x += w + gap
     z, g = rc["samsum/zero_shot"]["rougeL"][0], rc["samsum/rag_k3"]["rougeL"][0]
-    para(tf, [(f"Action items: {items['verified']}/{items['proposed']} pass verification; "
-               f"SAMSum ROUGE-L {z:.3f} → {g:.3f} with retrieved examples", set())], size=13, bullet=True)
+    tf = textbox(s, 0.45, 5.82, 7.6, 0.35)
+    runs(tf, [("Summaries: ", {"b"}), (f"retrieved examples lift SAMSum ROUGE-L {z:.3f} → {g:.3f}  ·  "
+                                      "95% CIs in the writeup", {"grey"})], size=11, first=True)
 
-    # Right box: example queries
-    box = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(8.65), Inches(1.45), Inches(4.25), Inches(4.0))
-    box.fill.solid()
-    box.fill.fore_color.rgb = BOX
-    box.line.fill.background()
-    box.shadow.inherit = False
-    tf = box.text_frame
-    tf.word_wrap = True
-    for m in ("margin_left", "margin_right", "margin_top"):
-        setattr(tf, m, Inches(0.18))
-    tf.vertical_anchor = 1  # top
-    para(tf, [("TRY ASKING", {"b"})], size=14, first=True, space=6)
-    for q, ans in [("When will Sadie borrow Chloe's bike?", "Wednesday evening · samsum/validation #24"),
-                   ("What will Clara prepare for Phil?", "a report on absenteeism and lateness · #31"),
-                   ("Where did Cathy leave her sunglasses?", "at Broke's house · #47")]:
-        para(tf, [(f"“{q}”", {"b"})], size=12, space=0)
-        para(tf, [(ans, set())], size=11, color=GREY, space=6)
-    para(tf, [("Not in the archive → refuses:", {"b"})], size=12, space=0)
-    para(tf, [("“What is the best burrito in Boston?”", {"i"})], size=11, color=GREY, space=8)
-    para(tf, [("RECAP A CHAT", {"b"})], size=14, space=4)
-    para(tf, [("Paste a chat (Name: message) → summary + who / what / when action items, each checked "
-               "against the line it came from", set())], size=11, color=GREY)
+    # Demo card: what the live demo returns
+    shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 8.45, 1.42, 4.45, 4.8, PANEL, radius=0.05)
+    tf = textbox(s, 8.65, 1.52, 4.1, 0.35)
+    runs(tf, [("TRY IT LIVE", {"b", "teal"}), ("   answers from the demo", {"grey"})], size=12, first=True)
 
-    # Links
-    tf = textbox(s, 8.65, 5.6, 4.3, 0.8)
-    para(tf, [("Demo: ", {"b"}), (args.endpoint, args.endpoint)], size=13, first=True, space=2)
-    para(tf, [("Code: ", {"b"}), ("github.com/Julian-cheng22/chat-recap", REPO)], size=13)
+    t = bubble(s, 1.95)
+    runs(t, [("When will Sadie borrow Chloe's bike?", {"white"})], size=12, first=True)
+    t = bubble(s, 2.48, user=False, height=0.8)
+    runs(t, [("Sadie will borrow Chloe's bike on ", set()), ("Wednesday evening", {"b"}), (".", set())],
+         size=12, first=True, space=3)
+    runs(t, [("[1] samsum/validation #24, lines 1–6", {"teal"}), ("   ● high", {"b", "teal"})], size=10)
+
+    t = bubble(s, 3.45)
+    runs(t, [("Where did Cathy leave her sunglasses?", {"white"})], size=12, first=True)
+    t = bubble(s, 3.98, user=False, height=0.62)
+    runs(t, [("Cathy left her sunglasses at ", set()), ("Broke's house", {"b"}), (".", set())],
+         size=12, first=True, space=2)
+    runs(t, [("[1] samsum/validation #47, lines 1–4", {"teal"}), ("   ● high", {"b", "teal"})], size=10)
+
+    t = bubble(s, 4.78)
+    runs(t, [("What's the best burrito in Boston?", {"white"})], size=12, first=True)
+    t = bubble(s, 5.31, user=False, height=0.55, fill=RED_LIGHT)
+    runs(t, [("I could not find this in the chat archive.", {"i"}), ("  ● none", {"b", "red"})],
+         size=12, first=True)
+
+    # Recap strip + links
+    strip = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, 0.45, 6.3, 7.6, 0.8, ORANGE_LIGHT, radius=0.2)
+    strip.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    strip.text_frame.margin_left = Inches(0.18)
+    runs(strip.text_frame, [("Recap a chat: ", {"b", "orange"}),
+                            ("paste any “Name: message” chat → summary + who / what / when action items, "
+                             "each checked against the line it came from", set())], size=12, first=True)
+    tf = textbox(s, 8.5, 6.35, 4.4, 0.8)
+    runs(tf, [("Demo  ", {"b"}), (args.endpoint, args.endpoint)], size=14, first=True, space=4)
+    runs(tf, [("Code  ", {"b"}), ("github.com/Julian-cheng22/chat-recap", REPO)], size=14)
 
     out = config.ROOT / "slides"
     out.mkdir(exist_ok=True)
