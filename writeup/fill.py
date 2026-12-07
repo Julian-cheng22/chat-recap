@@ -83,7 +83,7 @@ abst_text = (
     f"({a['in_scope']['answered']}/{n_in}) and cited the correct conversation in "
     f"{a['in_scope']['cited_right_conversation']}/{n_in}. It abstained on {a['out_of_scope']['abstained']}/{n_out} "
     f"out-of-scope questions. Of the {len(oos)} it answered, "
-    + "; ".join(f"\\emph{{{esc(o['q'])}}} $\\to$ ``{esc(o['answer'][:110])}''" for o in oos)
+    + "; ".join(f"\\emph{{{esc(o['q'])}}} $\\to$ ``{esc(o['answer'] if len(o['answer']) <= 200 else o['answer'][:200].rsplit(' ', 1)[0] + '…')}''" for o in oos)
     + ". The first is legitimate --- the archive contains a dialogue that states it, and the answer cites it. "
       "The others are real failures of a kind our checks cannot catch: the sentences are copied from the cited "
       "passages (high lexical support) but do not answer the question. The similarity threshold alone does not "
@@ -140,7 +140,7 @@ for e in ex[:4]:
 examples = ("Generated recaps for held-out conversations (from \\texttt{results/eval\\_examples.json}):\n"
             "\\begin{itemize}\\small\n" + "\n".join(ex_lines) + "\n\\end{itemize}\n"
             "The Josh/Michelle example shows the intended behaviour: a faithful summary and one verified item with the "
-            "deadline copied from the chat. The Fiona/Wanda example shows the failure we flag: the generated summary adds an "
+            "deadline copied from the chat. The Fiona/Conrad example shows the failure we flag: the generated summary adds an "
             "interpretation (``despite the power imbalance'') that is not in the chat, the grounding score drops, and the "
             "confidence label is \\emph{low}.")
 
