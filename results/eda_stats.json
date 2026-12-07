@@ -1,0 +1,37 @@
+{
+  "dialogues": 28509,
+  "passages": 52197,
+  "lines": 296353,
+  "per_source": {
+    "dialogsum": {
+      "dialogues": 12960,
+      "lines_mean": 9.5,
+      "lines_median": 9.0,
+      "dialogue_words_mean": 130.9,
+      "summary_words_mean": 22.8,
+      "speakers_mean": 2.01,
+      "compression_mean": 0.185,
+      "share_with_time_expression": 0.246,
+      "share_with_commitment_phrase": 0.611
+    },
+    "samsum": {
+      "dialogues": 15549,
+      "lines_mean": 11.1,
+      "lines_median": 10.0,
+      "dialogue_words_mean": 93.7,
+      "summary_words_mean": 20.3,
+      "speakers_mean": 2.39,
+      "compression_mean": 0.296,
+      "share_with_time_expression": 0.303,
+      "share_with_commitment_phrase": 0.487
+    }
+  },
+  "corr_dialogue_vs_summary_words": {
+    "dialogsum": 0.875,
+    "samsum": 0.606
+  },
+  "corr_lines_vs_compression": {
+    "dialogsum": -0.352,
+    "samsum": -0.579
+  }
+}

@@ -15,7 +15,7 @@ from . import config, llm
 from .store import Store, content_words
 
 NOT_FOUND = "I could not find this in the chat archive."
-MIN_SIMILARITY = 0.55   # below this top cosine similarity the archive is treated as having no answer
+MIN_SIMILARITY = 0.60   # below this top cosine similarity the archive is treated as having no answer
 SUPPORT_THRESHOLD = 0.5  # share of a sentence's content words that must appear in its cited passages
 
 
@@ -112,6 +112,13 @@ def ask(store: Store, question: str, k: int = config.TOP_K) -> dict:
         return result
 
     n_ok = sum(s["supported"] for s in sentences)
+    if n_ok == 0:
+        # Nothing the model wrote is backed by the passages it cites: withhold the draft
+        # (it stays visible in the hallucination-check table) instead of showing it as an answer.
+        result.update(answer=NOT_FOUND, confidence="none", withheld=sentences,
+                      reason=f"The model's draft answer ({len(sentences)} sentence(s)) was not supported by the "
+                             f"passages it cited, so it was withheld.")
+        return result
     if n_ok == len(sentences) and top_sim >= 0.65:
         confidence = "high"
     elif n_ok >= len(sentences) / 2:

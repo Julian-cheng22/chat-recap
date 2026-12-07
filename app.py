@@ -112,6 +112,11 @@ with tab_ask:
             if not res["answerable"]:
                 st.info(NOT_FOUND)
                 st.caption(res["reason"])
+                if res.get("withheld"):
+                    with st.expander("Withheld draft answer (not supported by its sources)"):
+                        st.dataframe(pd.DataFrame([{"sentence": s["text"], "cites": s["sources"],
+                                                    "word support": s["support"]} for s in res["withheld"]]),
+                                     width="stretch")
             else:
                 for s in res["sentences"]:
                     cites = " ".join(
