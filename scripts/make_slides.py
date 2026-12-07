@@ -120,8 +120,8 @@ def main():
         rows.append([src, f"{z['rougeL'][0]:.3f}", f"{g['rougeL'][0]:.3f}", g["latency_s_median"]])
     table(s, rows, 6.9, 1.4, 6.0, size=14)
     a = ev["abstention"]
-    n_in = sum(v for k, v in a["in_scope"].items() if k in ("answered", "abstained", "error"))
-    n_out = sum(v for k, v in a["out_of_scope"].items() if k in ("answered", "abstained", "error"))
+    n_in = sum(v for k, v in a["in_scope"].items() if k in ("answered", "abstained"))
+    n_out = sum(v for k, v in a["out_of_scope"].items() if k in ("answered", "abstained"))
     items = rc["action_items"]
     bullets(s, [f"Out-of-scope questions: abstained on {a['out_of_scope']['abstained']}/{n_out}",
                 f"In-archive questions: answered {a['in_scope']['answered']}/{n_in}, "

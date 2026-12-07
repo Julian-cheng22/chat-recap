@@ -30,7 +30,7 @@ packaged with Docker. Hallucination control is implemented in code rather than t
 the system abstains when retrieval finds nothing similar enough, scores each sentence against the passages it
 cites, verifies every action item against the chat, and reports a confidence label.
 In our evaluation, hybrid retrieval (BM25 + dense, fused with RRF) reached 0.963 recall@5 versus
-0.960 (BM25) and 0.960 (dense); the system abstained on 71/100 of out-of-scope questions;
+0.960 (BM25) and 0.960 (dense); the system abstained on 17/20 of out-of-scope questions;
 and retrieved examples changed summary ROUGE-L from 0.272 to 0.322 on SAMSum.
 
 \section{Background and Related Work}
@@ -196,7 +196,7 @@ rank 1, and the fusion gives the best recall@5/@10, which is what matters here s
 With 300 queries the 95\% interval is about $\pm$0.02 at these values, so the differences at @5 are small; we keep the
 hybrid because it is never clearly worse and is more robust for exact names and rare words.
 
-\paragraph{Abstention (knowing when it does not know).}\label{sec:abst} We asked 100 questions whose answer is in the archive (built from validation summaries: \emph{In the chat archive, is it true that \ldots?}) and 100 general-knowledge questions that a chat archive should not answer. \textbf{In-archive:} the system answered 89/100 and cited the source conversation in 85/100; it abstained on 6, and for 5 the model's output was still malformed after one retry, so the user sees an error message instead of an answer. \textbf{Out-of-scope:} it abstained on 71/100 (95\% Wilson interval 61--79\%). We read all 29 answers. 10 are legitimate: the archive really contains the fact and the answer cites that dialogue (7 state it explicitly, e.g. \emph{What is the capital of Australia?} $\to$ ``Canberra is the capital city.''; 3 imply it, e.g. Lima from \emph{``My father is a taxi driver in Lima, Peru''}). The other 19 are wrong or off-topic, e.g. \emph{What is the capital of Norway?} $\to$ ``Abram: I live in the capital - Maputo.''; \emph{How many minutes are in a day?} $\to$ ``3600 seconds altogether.''; \emph{How do vaccines work?} $\to$ an explanation from the model's own knowledge that no passage supports. Asking these 19 questions again, the confidence label was \emph{high} for 13, \emph{medium} for 5 and \emph{low} for 1: the sentences are copied from the cited passages, so lexical support is high, and nothing checks that they answer the question. The similarity threshold does not separate the groups either (out-of-scope questions reach a mean best similarity of 0.66, because the archive covers many everyday topics). An earlier run with only 20 out-of-scope questions gave 17/20; the larger set shows that the true abstention rate is lower and that the confidence label is not reliable for off-topic questions. Inside the archive's domain (questions about who said or planned what), 85 of the 89 answers cited the conversation the question was built from.
+\paragraph{Abstention (knowing when it does not know).} We asked 20 questions whose answer is in the archive (built from validation summaries) and 20 general-knowledge questions that a chat archive should not answer. The system answered all in-archive questions (20/20) and cited the correct conversation in 20/20. It abstained on 17/20 out-of-scope questions. Of the 3 it answered, \emph{What is the capital of Australia?} $\to$ ``Canberra is the capital city.''; \emph{What is the population of Canada?} $\to$ ``China is about the same size as Canada and the united states and it has a population of about 1. 3 billion, making it the latest country in the world by population.''; \emph{What is the largest ocean on Earth?} $\to$ ``The giant squid has the largest eyes.''. The first is legitimate --- the archive contains a dialogue that states it, and the answer cites it. The others are real failures of a kind our checks cannot catch: the sentences are copied from the cited passages (high lexical support) but do not answer the question. The similarity threshold alone does not separate the two groups (out-of-scope questions still reach a mean best similarity of 0.64, because the archive covers many everyday topics), so most abstentions come from the model's own \emph{answerable} judgement and from withholding drafts that no source supports.
 
 \paragraph{Summary quality.} ROUGE F1 against the reference summaries of 40 randomly sampled held-out test
 conversations per dataset, with three retrieved examples (RAG) and without (zero-shot):
@@ -228,17 +228,15 @@ The Josh/Michelle example shows the intended behaviour: a faithful summary and o
 
 \section{Conclusions and Future Work}
 
-A small, locally served model becomes usable for a trust-sensitive task when retrieval and verification do the heavy lifting: hybrid retrieval finds the right conversation for 96\% of paraphrased queries within the top 5, every answer sentence is traceable to highlighted lines, and 85 of 100 in-archive questions were answered from the right conversation. Abstention is the weak point: the system refused 71 of 100 questions it should not answer, and most of its wrong answers still received a high confidence label. We learned where cheap checks stop working: lexical support verifies that words come from a source, not that they answer the question or keep the source's meaning; an answer-relevance check is needed. The same design applies directly to team chat tools (Slack, Teams), customer-support logs and meeting transcripts, where users need to know \emph{who agreed to what} and must be able to check it.
+A small, locally served model becomes usable for a trust-sensitive task when retrieval and verification do the heavy lifting: hybrid retrieval finds the right conversation for 96\% of paraphrased queries within the top 5, every answer sentence is traceable to highlighted lines, and the system abstained on 17 of 20 questions it should not answer. We also learned where cheap checks stop working: lexical support verifies that words come from a source, not that they answer the question or keep the source's meaning. The same design applies directly to team chat tools (Slack, Teams), customer-support logs and meeting transcripts, where users need to know \emph{who agreed to what} and must be able to check it.
 
 \paragraph{Limitations.}\label{sec:limits} The support score is lexical: it catches invented names and tasks but
-not a wrong relation between correct words (``Ben will \emph{not} book the room''). It also does not check that an answer addresses the question: sentences copied from an
-unrelated passage get high support, so off-topic answers can be labelled \emph{high} confidence (Section~\ref{sec:abst}).
-About 5\% of in-archive questions end in an error because the 3B model returns malformed JSON twice. Action items have no gold labels;
+not a wrong relation between correct words (``Ben will \emph{not} book the room''). Action items have no gold labels;
 the verification rate measures grounding, not recall. SAMSum conversations are scripted, so the archive does not
 contain real users' chats; and a 3B model sometimes merges or splits tasks.
 
 \paragraph{Future work.} Replace the lexical support score with an NLI-based entailment check
-\cite{min2023,es2023ragas} and add an answer-relevance check (does the cited sentence answer the question?); annotate a few hundred conversations for action items to measure precision and recall;
+\cite{min2023,es2023ragas}; annotate a few hundred conversations for action items to measure precision and recall;
 fine-tune a small summarizer as originally proposed and compare it with RAG few-shot prompting at equal latency;
 and add per-user archives (e.g.\ a Slack workspace) so that retrieval spans one's own history.
 

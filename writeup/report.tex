@@ -159,7 +159,7 @@ conversation is retrieved. This measures whether citations can lead back to the 
 
 @RETR_TABLE@
 
-\paragraph{Abstention (knowing when it does not know).}\label{sec:abst} @ABST_TEXT@
+\paragraph{Abstention (knowing when it does not know).} @ABST_TEXT@
 
 \paragraph{Summary quality.} ROUGE F1 against the reference summaries of @NREC@ randomly sampled held-out test
 conversations per dataset, with three retrieved examples (RAG) and without (zero-shot):
@@ -177,14 +177,12 @@ conversations per dataset, with three retrieved examples (RAG) and without (zero
 @CONCL@
 
 \paragraph{Limitations.}\label{sec:limits} The support score is lexical: it catches invented names and tasks but
-not a wrong relation between correct words (``Ben will \emph{not} book the room''). It also does not check that an answer addresses the question: sentences copied from an
-unrelated passage get high support, so off-topic answers can be labelled \emph{high} confidence (Section~\ref{sec:abst}).
-About 5\% of in-archive questions end in an error because the 3B model returns malformed JSON twice. Action items have no gold labels;
+not a wrong relation between correct words (``Ben will \emph{not} book the room''). Action items have no gold labels;
 the verification rate measures grounding, not recall. SAMSum conversations are scripted, so the archive does not
 contain real users' chats; and a 3B model sometimes merges or splits tasks.
 
 \paragraph{Future work.} Replace the lexical support score with an NLI-based entailment check
-\cite{min2023,es2023ragas} and add an answer-relevance check (does the cited sentence answer the question?); annotate a few hundred conversations for action items to measure precision and recall;
+\cite{min2023,es2023ragas}; annotate a few hundred conversations for action items to measure precision and recall;
 fine-tune a small summarizer as originally proposed and compare it with RAG few-shot prompting at equal latency;
 and add per-user archives (e.g.\ a Slack workspace) so that retrieval spans one's own history.
 

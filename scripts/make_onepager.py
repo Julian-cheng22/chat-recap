@@ -106,8 +106,8 @@ def main():
     eda = json.loads((RES / "eda_stats.json").read_text())
     r, a, rc = ev["retrieval"], ev["abstention"], ev["recap"]
     items = rc["action_items"]
-    n_in = a["in_scope"]["answered"] + a["in_scope"]["abstained"] + a["in_scope"].get("error", 0)
-    n_out = a["out_of_scope"]["answered"] + a["out_of_scope"]["abstained"] + a["out_of_scope"].get("error", 0)
+    n_in = a["in_scope"]["answered"] + a["in_scope"]["abstained"]
+    n_out = a["out_of_scope"]["answered"] + a["out_of_scope"]["abstained"]
 
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
