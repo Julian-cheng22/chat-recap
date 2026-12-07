@@ -1,0 +1,24 @@
+# Default: the app container talks to an Ollama server running on the host
+# (best on a Mac, where Docker cannot use the Apple GPU).
+#   docker compose up --build
+# On a Linux GPU machine (e.g. a GCP VM) run Ollama in a container too:
+#   docker compose --profile ollama up --build    (and set OLLAMA_HOST=http://ollama:11434)
+services:
+  app:
+    build: .
+    ports: ["8501:8501"]
+    environment:
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./data:/app/data"]
+    restart: unless-stopped
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    volumes: ["ollama:/root/.ollama"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+volumes:
+  ollama:
