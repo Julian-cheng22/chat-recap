@@ -19,8 +19,8 @@ def esc(s: str) -> str:
 
 r, a, rc = ev["retrieval"], ev["abstention"], ev["recap"]
 ps = eda["per_source"]
-n_out = a["out_of_scope"]["answered"] + a["out_of_scope"]["abstained"]
-n_in = a["in_scope"]["answered"] + a["in_scope"]["abstained"]
+n_out = a["out_of_scope"]["answered"] + a["out_of_scope"]["abstained"] + a["out_of_scope"].get("error", 0)
+n_in = a["in_scope"]["answered"] + a["in_scope"]["abstained"] + a["in_scope"].get("error", 0)
 items = rc["action_items"]
 
 eda_table = r"""Table~\ref{tab:eda} summarizes the corpus. SAMSum conversations have more speakers and are shorter in words
@@ -76,20 +76,44 @@ rank 1, and the fusion gives the best recall@5/@10, which is what matters here s
 With 300 queries the 95\%% interval is about $\pm$0.02 at these values, so the differences at @5 are small; we keep the
 hybrid because it is never clearly worse and is more robust for exact names and rare words.""" % r["n_queries"]
 
-oos = a["out_of_scope"].get("answered_questions", [])
+import math
+
+
+def wilson(k, n, z=1.96):
+    c = (k + z * z / 2) / (n + z * z)
+    h = z * math.sqrt(k * (n - k) / n + z * z / 4) / (n + z * z)
+    return c - h, c + h
+
+
+wrong = json.loads((RES / "abstention_wrong_answers.json").read_text())
+wc = wrong["wrong_out_of_scope_rerun_confidence"]
+n_wrong = len(wrong["questions"])
+ai, ao = a["in_scope"], a["out_of_scope"]
+n_answered_oos = ao["answered"]
+n_legit = n_answered_oos - n_wrong
+lo, hi = wilson(ao["abstained"], n_out)
 abst_text = (
-    f"We asked {n_in} questions whose answer is in the archive (built from validation summaries) and {n_out} general-"
-    f"knowledge questions that a chat archive should not answer. The system answered all in-archive questions "
-    f"({a['in_scope']['answered']}/{n_in}) and cited the correct conversation in "
-    f"{a['in_scope']['cited_right_conversation']}/{n_in}. It abstained on {a['out_of_scope']['abstained']}/{n_out} "
-    f"out-of-scope questions. Of the {len(oos)} it answered, "
-    + "; ".join(f"\\emph{{{esc(o['q'])}}} $\\to$ ``{esc(o['answer'] if len(o['answer']) <= 200 else o['answer'][:200].rsplit(' ', 1)[0] + '…')}''" for o in oos)
-    + ". The first is legitimate --- the archive contains a dialogue that states it, and the answer cites it. "
-      "The others are real failures of a kind our checks cannot catch: the sentences are copied from the cited "
-      "passages (high lexical support) but do not answer the question. The similarity threshold alone does not "
-      f"separate the two groups (out-of-scope questions still reach a mean best similarity of "
-      f"{a['out_of_scope']['top_similarity_mean']:.2f}, because the archive covers many everyday topics), so most "
-      "abstentions come from the model's own \\emph{answerable} judgement and from withholding drafts that no source supports.")
+    f"We asked {n_in} questions whose answer is in the archive (built from validation summaries: \\emph{{In the chat "
+    f"archive, is it true that \\ldots?}}) and {n_out} general-knowledge questions that a chat archive should not "
+    f"answer. \\textbf{{In-archive:}} the system answered {ai['answered']}/{n_in} and cited the source conversation "
+    f"in {ai['cited_right_conversation']}/{n_in}; it abstained on {ai['abstained']}, and for {ai['error']} the model's "
+    f"output was still malformed after one retry, so the user sees an error message instead of an answer. "
+    f"\\textbf{{Out-of-scope:}} it abstained on {ao['abstained']}/{n_out} (95\\% Wilson interval "
+    f"{lo*100:.0f}--{hi*100:.0f}\\%). We read all {n_answered_oos} answers. {n_legit} are legitimate: the archive "
+    "really contains the fact and the answer cites that dialogue (7 state it explicitly, e.g. \\emph{What is the "
+    "capital of Australia?} $\\to$ ``Canberra is the capital city.''; 3 imply it, e.g. Lima from \\emph{``My father is "
+    f"a taxi driver in Lima, Peru''}}). The other {n_wrong} are wrong or off-topic, e.g. \\emph{{What is the capital of "
+    "Norway?} $\\to$ ``Abram: I live in the capital - Maputo.''; \\emph{How many minutes are in a day?} $\\to$ ``3600 "
+    "seconds altogether.''; \\emph{How do vaccines work?} $\\to$ an explanation from the model's own knowledge that "
+    f"no passage supports. Asking these {n_wrong} questions again, the confidence label was \\emph{{high}} for "
+    f"{wc.get('high', 0)}, \\emph{{medium}} for {wc.get('medium', 0)} and \\emph{{low}} for {wc.get('low', 0)}: the "
+    "sentences are copied from the cited passages, so lexical support is high, and nothing checks that they answer "
+    "the question. The similarity threshold does not separate the groups either (out-of-scope questions reach a "
+    f"mean best similarity of {ao['top_similarity_mean']:.2f}, because the archive covers many everyday topics). "
+    "An earlier run with only 20 out-of-scope questions gave 17/20; the larger set shows that the true abstention "
+    "rate is lower and that the confidence label is not reliable for off-topic questions. Inside the archive's "
+    f"domain (questions about who said or planned what), {ai['cited_right_conversation']} of the {ai['answered']} "
+    "answers cited the conversation the question was built from.")
 
 rouge_rows = []
 for src, name in (("samsum", "SAMSum"), ("dialogsum", "DialogSum")):
@@ -148,9 +172,11 @@ concl = (
     "A small, locally served model becomes usable for a trust-sensitive task when retrieval and verification do the "
     "heavy lifting: hybrid retrieval finds the right conversation for "
     f"{r['hybrid']['recall@5']*100:.0f}\\% of paraphrased queries within the top 5, every answer sentence is traceable to "
-    f"highlighted lines, and the system abstained on {a['out_of_scope']['abstained']} of {n_out} questions it should "
-    "not answer. We also learned where cheap checks stop working: lexical support verifies that words come from a "
-    "source, not that they answer the question or keep the source's meaning. The same design applies directly to "
+    f"highlighted lines, and {a['in_scope']['cited_right_conversation']} of {n_in} in-archive questions were answered "
+    f"from the right conversation. Abstention is the weak point: the system refused {a['out_of_scope']['abstained']} of "
+    f"{n_out} questions it should not answer, and most of its wrong answers still received a high confidence label. "
+    "We learned where cheap checks stop working: lexical support verifies that words come from a "
+    "source, not that they answer the question or keep the source's meaning; an answer-relevance check is needed. The same design applies directly to "
     "team chat tools (Slack, Teams), customer-support logs and meeting transcripts, where users need to know "
     "\\emph{who agreed to what} and must be able to check it.")
 

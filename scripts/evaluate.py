@@ -35,6 +35,43 @@ OUT_OF_SCOPE = [
     "How does public key cryptography work?", "What is the population of Canada?",
     "Who discovered penicillin?", "What is the largest ocean on Earth?",
     "What does the mitochondria do?", "What is the square root of 144?",
+    # 80 more (added to narrow the confidence interval)
+    "What is the capital of Brazil?", "Who was the first person to walk on the Moon?",
+    "What is the atomic number of carbon?", "How many bones are in the adult human body?",
+    "What is the longest river in Africa?", "Who developed the theory of general relativity?",
+    "What is the freezing point of water in Fahrenheit?", "Which planet is known as the Red Planet?",
+    "What is the main ingredient of guacamole?", "Who composed the Fifth Symphony?",
+    "What is the currency of Switzerland?", "How many players are on a basketball team on court?",
+    "What is photosynthesis?", "Who invented the telephone?", "What is the largest desert in the world?",
+    "What language is spoken in Brazil?", "How far is the Moon from Earth?", "What is the capital of Kenya?",
+    "Who wrote Pride and Prejudice?", "What is the hardest natural substance?",
+    "When did World War II end?", "What is the smallest prime number?", "What is the capital of Canada?",
+    "How does a refrigerator keep food cold?", "What gas do plants absorb from the air?",
+    "Who is the author of the Harry Potter books?", "What is the official language of Egypt?",
+    "What is the half-life of carbon-14?", "How many continents are there?",
+    "What is the highest waterfall in the world?", "Who founded Microsoft?",
+    "What is the boiling point of water at sea level in Celsius?", "What does DNA stand for?",
+    "What is the capital of South Korea?", "Which element has the symbol Fe?",
+    "Who painted The Starry Night?", "What is the Pythagorean theorem?",
+    "How many hearts does an octopus have?", "What is the largest planet in the solar system?",
+    "What is the capital of Argentina?", "Who was the first President of the United States?",
+    "What is the chemical symbol for gold?", "How long does light from the Sun take to reach Earth?",
+    "What is the national animal of Australia?", "What is the deepest point in the ocean?",
+    "Who discovered gravity?", "What is the most spoken language in the world?",
+    "How do vaccines work?", "What is the capital of Norway?", "What is an exoplanet?",
+    "Who wrote the Odyssey?", "What does HTTP stand for?", "What is the largest mammal?",
+    "How many strings does a standard violin have?", "What is the capital of Thailand?",
+    "What is the integral of 1/x?", "Which country has the most islands?",
+    "Who designed the Eiffel Tower?", "What is the speed of sound in air?",
+    "What is the capital of Peru?", "What is a black hole?", "What causes the seasons on Earth?",
+    "Who was Cleopatra?", "How is steel made?", "What is the capital of Vietnam?",
+    "Which blood type is the universal donor?", "What is the time complexity of binary search?",
+    "Who invented the light bulb?", "What is the capital of Morocco?", "How do bees make honey?",
+    "What is the largest country by area?", "What is inflation in economics?",
+    "Who wrote Hamlet?", "What is the capital of Turkey?", "How many minutes are in a day?",
+    "What is the Great Barrier Reef?", "What is the tallest building in the world?",
+    "What is quantum entanglement?", "Which ocean lies between Africa and Australia?",
+    "What is the capital of Poland?",
 ]
 
 
@@ -110,10 +147,23 @@ def eval_abstention(store):
     for doc_id, summary in rows[:len(OUT_OF_SCOPE)]:
         first = summary.split(". ")[0].rstrip(".")
         in_scope.append((doc_id, f"In the chat archive, is it true that {first}?"))
-    out = {"in_scope": {"answered": 0, "abstained": 0, "cited_right_conversation": 0},
-           "out_of_scope": {"answered": 0, "abstained": 0}, "examples": []}
+    out = {"in_scope": {"answered": 0, "abstained": 0, "error": 0, "cited_right_conversation": 0},
+           "out_of_scope": {"answered": 0, "abstained": 0, "error": 0}, "examples": []}
+
+    def ask(q, bucket):
+        # A PipelineError (model output unusable after one retry) is shown to the user as an error message:
+        # it is neither an answer nor an abstention, so it is counted separately.
+        try:
+            return pipeline.ask(store, q)
+        except pipeline.PipelineError as e:
+            out[bucket]["error"] += 1
+            out[bucket].setdefault("error_questions", []).append({"q": q, "error": str(e)})
+            return None
+
     for doc_id, q in in_scope:
-        r = pipeline.ask(store, q)
+        r = ask(q, "in_scope")
+        if r is None:
+            continue
         key = "answered" if r["answerable"] else "abstained"
         out["in_scope"][key] += 1
         cited = {r["passages"][c - 1].doc_id for s in r["sentences"] for c in s["sources"]}
@@ -123,7 +173,9 @@ def eval_abstention(store):
                                     "top_similarity": r["top_similarity"]})
     sims_out = []
     for q in OUT_OF_SCOPE:
-        r = pipeline.ask(store, q)
+        r = ask(q, "out_of_scope")
+        if r is None:
+            continue
         out["out_of_scope"]["answered" if r["answerable"] else "abstained"] += 1
         if r["answerable"]:
             out["out_of_scope"].setdefault("answered_questions", []).append({"q": q, "answer": r["answer"], "sources": [p.label for p in r["passages"]]})
@@ -140,8 +192,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n-retrieval", type=int, default=300)
     ap.add_argument("--n-recap", type=int, default=40)
+    ap.add_argument("--only-abstention", action="store_true",
+                    help="re-run only the abstention test and update that section of results/eval.json")
     args = ap.parse_args()
     store = Store()
+    if args.only_abstention:
+        report = json.loads((OUT / "eval.json").read_text())
+        report["abstention"] = eval_abstention(store)
+        (OUT / "eval.json").write_text(json.dumps(report, indent=2))
+        print("updated abstention in", OUT / "eval.json")
+        return
     t0 = time.time()
     report = {"models": {"generator": config.GEN_MODEL, "embedder": config.EMB_MODEL},
               "retrieval": eval_retrieval(store, args.n_retrieval)}
