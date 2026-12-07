@@ -94,7 +94,7 @@ def main():
     bullets(s, ["Hybrid retrieval: BM25 (SQLite FTS5) + dense vectors, fused with RRF",
                 "8-turn passages with 2-turn overlap → citations point to exact lines",
                 "Docker entry script pulls models, downloads data, builds the index",
-                "Ollama on the host (Apple GPU); public URL via Cloudflare tunnel"],
+                "Public demo: Docker app + Ollama on a Google Cloud VM (8 vCPU, no GPU)"],
             left=9.2, top=1.4, width=3.9, size=15)
 
     # 4. Hallucination control

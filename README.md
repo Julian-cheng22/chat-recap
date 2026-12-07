@@ -75,7 +75,23 @@ python scripts/build_index.py     # downloads the data and builds data/
 streamlit run app.py
 ```
 
-### Make it public
+### Deploy on Google Cloud (how the public demo runs)
+
+The live demo is at **http://136.65.116.128** — a CPU-only `e2-standard-8` VM (Ubuntu 22.04) with a static IP:
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh          # native Ollama
+sudo apt-get install -y docker.io
+git clone https://github.com/Julian-cheng22/chat-recap && cd chat-recap
+sudo docker build -t chat-recap .
+sudo docker run -d --restart unless-stopped -p 80:8501 --add-host host.docker.internal:host-gateway \
+  -e OLLAMA_HOST=http://host.docker.internal:11434 -v $PWD/data:/app/data chat-recap
+```
+
+Ollama must listen on the Docker bridge (`OLLAMA_HOST=0.0.0.0:11434` in its systemd unit) and the firewall must
+allow TCP 80. On CPU a request takes about 8–18 s.
+
+### Make a local run public (temporary URL)
 
 ```bash
 cloudflared tunnel --url http://localhost:8501

@@ -78,7 +78,7 @@ Both are freely available on Hugging Face (\href{https://huggingface.co/datasets
 \node[box, right=of hf] (chunk) {chunk: 8 turns,\\2 overlap};
 \node[data, right=of chunk] (db) {SQLite: dialogues,\\passages, FTS5 (BM25)};
 \node[data, below=of db] (vec) {passage vectors\\(nomic-embed, 768-d)};
-\node[box, below=1.3cm of hf] (ui) {Streamlit UI\\(public tunnel)};
+\node[box, below=1.3cm of hf] (ui) {Streamlit UI\\(GCP VM)};
 \node[box, right=of ui] (ret) {hybrid retrieval\\BM25 + dense, RRF};
 \node[box, below=of ret] (llm) {Llama 3.2 3B\\(Ollama, JSON mode)};
 \node[box, right=of llm] (ver) {verification:\\citations, support,\\line/person/date,\\confidence};
@@ -125,8 +125,9 @@ archive (abstention); and prompt injection inside chats (the system prompt decla
 
 \paragraph{Deployment and reproducibility.} The app runs in a Docker container whose entry script waits for
 Ollama, pulls both models, builds the index if it is missing and starts Streamlit; Ollama runs natively on the
-host to use the Apple GPU (a compose profile runs it in a container on an NVIDIA machine instead).
-The demo is exposed publicly through a Cloudflare tunnel. Scaling path: the dense search is a single matrix
+host (on the laptop used for development this uses the Apple GPU; a compose profile runs it in a container on an
+NVIDIA machine instead). The public demo runs the same container and a native Ollama on a CPU-only Google Cloud
+VM (e2-standard-8, 8 vCPU, 32 GB) at \url{http://136.65.116.128}; there a request takes about 8--18\,s. Scaling path: the dense search is a single matrix
 product and can be swapped for an approximate index (FAISS/HNSW) at millions of passages; generation scales
 horizontally with more Ollama/vLLM workers. Setup instructions:
 \href{https://github.com/Julian-cheng22/chat-recap/blob/main/README.md}{README.md}.
