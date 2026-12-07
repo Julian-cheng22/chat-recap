@@ -94,12 +94,12 @@ def main():
     bullets(s, ["Hybrid retrieval: BM25 (SQLite FTS5) + dense vectors, fused with RRF",
                 "8-turn passages with 2-turn overlap → citations point to exact lines",
                 "Docker entry script pulls models, downloads data, builds the index",
-                "Ollama on host GPU; public URL via Cloudflare tunnel"],
+                "Ollama on the host (Apple GPU); public URL via Cloudflare tunnel"],
             left=9.2, top=1.4, width=3.9, size=15)
 
     # 4. Hallucination control
     s = add_slide(prs, "Knowing when it doesn't know")
-    bullets(s, ["Abstain: best passage similarity < 0.55 → “I could not find this in the chat archive.”",
+    bullets(s, ["Abstain: best passage similarity < 0.60 → “I could not find this in the chat archive.”",
                 "Model can also mark a question unanswerable (JSON output, one retry if malformed)",
                 "Per-sentence support: share of content words found in the cited passages",
                 "Action items: line, person and deadline must appear in the chat; failures shown separately",
