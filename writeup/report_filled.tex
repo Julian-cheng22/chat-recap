@@ -1,0 +1,263 @@
+\documentclass[paper=a4, fontsize=11pt]{scrartcl} % A4 paper and 11pt font size
+
+\newcommand{\assignment}{Final Project: Chat Recap}
+\newcommand{\duedate}{December 7, 2026}
+\input{include/hw-template.tex}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\author{
+    \textbf{Qingyu Cheng} \\
+    \href{https://github.com/Julian-cheng22/chat-recap}{github.com/Julian-cheng22/chat-recap}
+}
+
+\begin{document}
+
+\maketitle
+\vspace{-1.5cm}
+
+\section{Executive Summary and Abstract}
+
+Chat Recap is a retrieval-augmented generation (RAG) system for chat conversations. It indexes
+28,509 conversations (296,353 messages, cut into 52,197 overlapping passages) from the
+SAMSum and DialogSum corpora and offers two capabilities: (1) \emph{question answering over the chat archive},
+where every sentence of the answer cites the retrieved passages and each citation links to the exact,
+highlighted lines and to the original dataset row; and (2) \emph{recap of a pasted chat}: a summary plus
+\emph{who / what / when} action items, each tied to the chat line it came from. All models are served
+locally with Ollama (Llama~3.2~3B for generation, nomic-embed-text for embeddings) behind a Streamlit front end,
+packaged with Docker. Hallucination control is implemented in code rather than trusted to the model:
+the system abstains when retrieval finds nothing similar enough, scores each sentence against the passages it
+cites, verifies every action item against the chat, and reports a confidence label.
+In our evaluation, hybrid retrieval (BM25 + dense, fused with RRF) reached 0.963 recall@5 versus
+0.960 (BM25) and 0.960 (dense); the system abstained on 17/20 of out-of-scope questions;
+and retrieved examples changed summary ROUGE-L from 0.272 to 0.322 on SAMSum.
+
+\section{Background and Related Work}
+
+\paragraph{Motivation and impact.} Group chats and meeting threads grow quickly, and people who missed them must
+scroll back to find what was decided and what they are expected to do. A summary says what happened; an
+action list says what to do next. Both are only useful if the reader can trust them, which is exactly where
+LLMs fail: abstractive summarizers are known to produce content that is not supported by the source
+\cite{maynez2020}. A recap tool that names the wrong person for a task is worse than none. Our contribution is
+therefore less the generation itself than making every output \emph{checkable}: answers cite passages,
+action items cite lines, and code-computed checks flag or withhold what cannot be supported.
+
+\paragraph{Related work.} RAG \cite{lewis2020rag} grounds generation in retrieved documents instead of model
+parameters, which is cheaper than fine-tuning and keeps provenance. We combine sparse retrieval
+(BM25 \cite{robertson2009}) with dense retrieval (nomic-embed \cite{nussbaum2024}), merged by reciprocal rank fusion
+\cite{cormack2009}, because chat questions often hinge on names (where lexical matching is strong) as well as
+paraphrases (where embeddings are strong). Attributed generation with per-sentence citations follows
+ALCE \cite{gao2023alce}; our support score is a lightweight, lexical stand-in for model-based faithfulness metrics
+such as FactScore \cite{min2023} and RAGAS \cite{es2023ragas}. Action-item detection in multi-party dialogue was
+studied by Purver et al.\ \cite{purver2007}; we instead extract items with an instruction-tuned LLM
+\cite{llama3} in JSON mode and verify them post hoc. Summaries are evaluated with ROUGE \cite{lin2004}.
+\emph{Design trade-off:} a 3B-parameter generator answers in a few seconds on a laptop (Apple M4, no discrete GPU)
+but is weaker at following format and grounding instructions than an 8B or 70B model; we compensate with
+structured output, retries and verification rather than with a larger model.
+
+\paragraph{Data.} SAMSum \cite{gliwa2019} contains about 16k messenger-style conversations written by
+linguists to resemble real chats (slang, emoticons, typos), each with a human-written summary. DialogSum
+\cite{chen2021} contains about 13.5k spoken, mostly two-party dialogues (``\#Person1\#: \ldots'') from everyday
+scenarios with summaries and topic labels. Both are line-structured: one turn per line with a speaker prefix,
+which our chunker uses directly (8 consecutive turns per passage, 2 turns of overlap), so a citation can point
+to exact line numbers. We index the train and validation splits and hold out the test splits for evaluation.
+Both are freely available on Hugging Face (\href{https://huggingface.co/datasets/knkarthick/samsum}{knkarthick/samsum},
+\href{https://huggingface.co/datasets/knkarthick/dialogsum}{knkarthick/dialogsum});
+\texttt{scripts/build\_index.py} downloads and processes them automatically.
+
+\section{Methodology}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm, font=\small,
+  box/.style={draw, rounded corners, align=center, fill=blue!6, minimum height=0.9cm},
+  data/.style={draw, align=center, fill=orange!10, minimum height=0.9cm},
+  arr/.style={-{Stealth}, thick}]
+\node[data] (hf) {Hugging Face\\SAMSum + DialogSum};
+\node[box, right=of hf] (chunk) {chunk: 8 turns,\\2 overlap};
+\node[data, right=of chunk] (db) {SQLite: dialogues,\\passages, FTS5 (BM25)};
+\node[data, below=of db] (vec) {passage vectors\\(nomic-embed, 768-d)};
+\node[box, below=1.3cm of hf] (ui) {Streamlit UI\\(public tunnel)};
+\node[box, right=of ui] (ret) {hybrid retrieval\\BM25 + dense, RRF};
+\node[box, below=of ret] (llm) {Llama 3.2 3B\\(Ollama, JSON mode)};
+\node[box, right=of llm] (ver) {verification:\\citations, support,\\line/person/date,\\confidence};
+\draw[arr] (hf) -- (chunk); \draw[arr] (chunk) -- (db); \draw[arr] (chunk.south) |- (vec);
+\draw[arr] (ui) -- node[below]{query} (ret); \draw[arr] (db) -- (ret); \draw[arr] (vec) -- (ret);
+\draw[arr] (ret) -- node[right]{top-$k$} (llm); \draw[arr] (llm) -- (ver);
+\draw[arr] (ver.south) -- ++(0,-0.4) -| node[pos=0.25, below]{answer + clickable citations + confidence} (ui.south);
+\end{tikzpicture}
+\caption{System diagram. Top: offline indexing. Bottom: online request path.}
+\end{figure}
+
+\paragraph{Indexing.} Each conversation is stored with its source, split and row number so that every passage can
+be traced to the original dataset row. Passages are indexed twice: in an SQLite FTS5 table (BM25) and as
+L2-normalized nomic-embed-text vectors (stored as float16, searched by exact dot product, which takes a few
+milliseconds at this scale). The index is built once by the container's entry script.
+
+\paragraph{Hybrid retrieval.} Both rankers return their top 50 passages; reciprocal rank fusion
+$s(p)=\sum_r 1/(60+\mathrm{rank}_r(p))$ merges them, and the top $k$ (default 5) are passed on.
+
+\paragraph{Ask the archive.} The prompt numbers the passages and instructs the model to answer only from them,
+to give the supporting source numbers for each sentence, and to declare the question unanswerable otherwise.
+Output is constrained to JSON (\texttt{\{answerable, sentences:[\{text, sources\}]\}}), retried once if malformed.
+We then compute, in code: (i) the best cosine similarity between the question and any retrieved passage;
+below 0.60 the system abstains before calling the LLM; (ii) for each sentence, the share of its content words
+(lower-cased, stop-words removed, crude 5-character stemming) found in the passages it cites (\emph{support});
+a sentence is supported if it cites a valid source and support $\ge 0.5$. The confidence label is
+\emph{high} if all sentences are supported and similarity $\ge 0.65$, \emph{medium} if at least half are,
+and \emph{low} otherwise; \emph{none} means abstention. The UI shows the per-sentence table, and every citation
+opens a source view with the cited lines highlighted and a link to the dataset row.
+
+\paragraph{Recap a chat.} The pasted chat is normalized (WhatsApp/Slack timestamps stripped, continuation lines
+merged, speakers parsed, very long chats truncated to the latest 8{,}000 characters) and numbered. The three most
+similar archive conversations are retrieved and given to the model as few-shot examples with their
+human-written summaries; the model returns a summary and action items \texttt{\{who, what, when, line\}}.
+Each item is verified: the task's content words must occur in the cited line or its neighbours (otherwise the
+best-matching line is substituted, or the item is marked unverified), the person must occur in the chat, and the
+deadline must be stated in the chat (otherwise it is removed). Unverified items are shown separately, not
+silently dropped. For the summary we report the share of its content words found in the chat and any capitalized
+names that do not occur in it.
+
+\paragraph{Corner cases.} Empty, too short or too long input; chats without speaker prefixes; the LLM server or a
+model being unavailable (clear UI error); malformed JSON (retry, then a user-facing error); questions outside the
+archive (abstention); and prompt injection inside chats (the system prompt declares chat text to be data).
+
+\paragraph{Deployment and reproducibility.} The app runs in a Docker container whose entry script waits for
+Ollama, pulls both models, builds the index if it is missing and starts Streamlit; Ollama runs natively on the
+host to use the Apple GPU (a compose profile runs it in a container on an NVIDIA machine instead).
+The demo is exposed publicly through a Cloudflare tunnel. Scaling path: the dense search is a single matrix
+product and can be swapped for an approximate index (FAISS/HNSW) at millions of passages; generation scales
+horizontally with more Ollama/vLLM workers. Setup instructions:
+\href{https://github.com/Julian-cheng22/chat-recap/blob/main/README.md}{README.md}.
+
+\paragraph{Change from the proposal.} The proposal planned a LoRA-fine-tuned FLAN-T5 summarizer and a DistilBERT
+action-item classifier trained on 200 hand-labelled dialogues. The final-project specification requires a RAG
+system with locally served LLMs and citations, so we replaced fine-tuning with retrieval and post-hoc
+verification. The hand-labelled set was not created, so action-item quality is measured by the automatic
+verification rate rather than against gold labels (see Section~\ref{sec:limits}).
+
+\section{Data and Data Analysis}
+
+Table~\ref{tab:eda} summarizes the corpus. SAMSum conversations have more speakers and are shorter in words
+but longer in turns; DialogSum turns are long, spoken-style utterances. Summary length correlates with dialogue
+length (Pearson $r$ = 0.606 for SAMSum, 0.875 for DialogSum), and longer conversations are compressed more
+(correlation between number of turns and summary/dialogue word ratio: -0.579 and -0.352). Roughly a quarter to a
+third of the conversations contain a time expression (\emph{today, Friday, 7pm}\ldots) and about half contain a
+commitment or request phrase (\emph{I'll, can you, please}\ldots) --- the raw material of action items. Because
+most conversations fit into one or two 8-turn passages (median 10 and 9 turns), passages rarely split a
+request from its answer; the 2-turn overlap covers the rest.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lrr}\toprule
+ & SAMSum & DialogSum \\\midrule
+conversations indexed (train+val) & 15,549 & 12,960 \\
+turns per conversation (mean / median) & 11.1 / 10 & 9.5 / 9 \\
+words per conversation (mean) & 93.7 & 130.9 \\
+words per reference summary (mean) & 20.3 & 22.8 \\
+speakers per conversation (mean) & 2.39 & 2.01 \\
+summary / dialogue word ratio (mean) & 0.296 & 0.185 \\
+share with a time expression & 0.303 & 0.246 \\
+share with a commitment / request phrase & 0.487 & 0.611 \\\bottomrule
+\end{tabular}
+\caption{Corpus statistics (\texttt{results/eda\_stats.json}). Total: 28,509 conversations, 296,353 turns, 52,197 passages.}
+\label{tab:eda}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{../results/eda.png}
+\caption{Distributions over the indexed conversations.}
+\end{figure}
+
+\section{Results and Evaluation}
+
+All numbers below come from \texttt{scripts/evaluate.py} (\texttt{results/eval.json}); 95\% confidence intervals
+use a normal approximation. Runtime: Apple M4, 16\,GB, Llama~3.2~3B (Q4) via Ollama.
+
+\paragraph{Retrieval.} For 300 held-in validation conversations we use the human-written summary as the query
+(a paraphrase of the conversation, as a user question would be) and count a hit if a passage of that
+conversation is retrieved. This measures whether citations can lead back to the right conversation.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lccc}\toprule
+retriever & recall@1 & recall@5 & recall@10 \\\midrule
+BM25 (FTS5) & 0.820 & 0.960 & 0.973 \\
+dense (nomic-embed) & 0.880 & 0.960 & 0.970 \\
+hybrid (RRF) & 0.873 & 0.963 & 0.980 \\
+\bottomrule\end{tabular}
+\caption{Retrieval: does a passage of the source conversation appear in the top $k$? (300 queries)}
+\end{table}
+
+Both single retrievers are strong because SAMSum/DialogSum summaries reuse the speakers' names and key nouns.
+BM25 is weakest at rank 1 (it over-rewards frequent names shared by many conversations), dense retrieval is best at
+rank 1, and the fusion gives the best recall@5/@10, which is what matters here since the generator sees the top 5.
+With 300 queries the 95\% interval is about $\pm$0.02 at these values, so the differences at @5 are small; we keep the
+hybrid because it is never clearly worse and is more robust for exact names and rare words.
+
+\paragraph{Abstention (knowing when it does not know).} We asked 20 questions whose answer is in the archive (built from validation summaries) and 20 general-knowledge questions that a chat archive should not answer. The system answered all in-archive questions (20/20) and cited the correct conversation in 20/20. It abstained on 17/20 out-of-scope questions. Of the 3 it answered, \emph{What is the capital of Australia?} $\to$ ``Canberra is the capital city.''; \emph{What is the population of Canada?} $\to$ ``China is about the same size as Canada and the united states and it has a population of about 1. 3 billion, ma''; \emph{What is the largest ocean on Earth?} $\to$ ``The giant squid has the largest eyes.''. The first is legitimate --- the archive contains a dialogue that states it, and the answer cites it. The others are real failures of a kind our checks cannot catch: the sentences are copied from the cited passages (high lexical support) but do not answer the question. The similarity threshold alone does not separate the two groups (out-of-scope questions still reach a mean best similarity of 0.64, because the archive covers many everyday topics), so most abstentions come from the model's own \emph{answerable} judgement and from withholding drafts that no source supports.
+
+\paragraph{Summary quality.} ROUGE F1 against the reference summaries of 40 randomly sampled held-out test
+conversations per dataset, with three retrieved examples (RAG) and without (zero-shot):
+
+\begin{table}[h]\centering\small
+\begin{tabular}{llcccc}\toprule
+data & condition & ROUGE-1 & ROUGE-2 & ROUGE-L & latency s (median / p90) \\\midrule
+SAMSum & zero-shot & 0.367$\pm$0.038 & 0.095$\pm$0.025 & 0.272$\pm$0.029 & 2.9 / 4.0 \\
+SAMSum & RAG, 3 examples & 0.427$\pm$0.049 & 0.146$\pm$0.045 & 0.322$\pm$0.048 & 6.1 / 9.4 \\
+DialogSum & zero-shot & 0.380$\pm$0.040 & 0.117$\pm$0.035 & 0.306$\pm$0.035 & 3.7 / 6.8 \\
+DialogSum & RAG, 3 examples & 0.393$\pm$0.036 & 0.126$\pm$0.039 & 0.309$\pm$0.038 & 9.5 / 16.8 \\
+\bottomrule\end{tabular}
+\caption{Summary quality on held-out test conversations (F1, mean $\pm$ 95\% CI half-width). Latency covers the whole
+request: retrieval, generation of the summary \emph{and} the action items, and verification.}
+\end{table}
+
+On SAMSum, retrieved examples raise ROUGE-L from 0.272 to 0.322: the examples teach the short, third-person, name-centred style of the reference summaries. On DialogSum the change is 0.306 $\to$ 0.309, within the confidence interval; its references follow a rigid ``\#Person1\# does X'' template that the model already picks up from the input. The price is latency: the examples lengthen the prompt, so the median request takes longer (table; these timings were measured while the public demo was also being served from the same laptop, and an earlier run without that load gave medians of 2.0 / 4.2 s on SAMSum and 2.2 / 7.1 s on DialogSum). With 40 conversations per cell the intervals are wide, so we read the SAMSum gain as a real but modest effect and the DialogSum result as no effect. For reference, fine-tuned summarizers reach ROUGE-L in the 40s on SAMSum; a 3B model prompted with three examples is not competitive on ROUGE, which rewards wording overlap, but its summaries are usually faithful (examples below).
+
+\paragraph{Action items.} Across the RAG recap runs the model proposed 88 action items, of which 79 (90\%) passed all checks (task words found at or next to the cited line, person present in the chat, deadline stated in the chat); the rest are shown to the user as unverified rather than dropped. (A first run verified only 54\%: the person check failed on DialogSum's \#Person2\# speaker labels. The bug was fixed and all numbers here come from the re-run.) Passing the checks means an item is \emph{grounded}, not that it is \emph{right}: in the examples below, ``consider pursuing a relationship'' passes although it is not a task, and the car-rental item names the clerk instead of the customer. Without gold labels we cannot report precision or recall.
+
+\paragraph{Subjective examples.} Generated recaps for held-out conversations (from \texttt{results/eval\_examples.json}):
+\begin{itemize}\small
+\item \textbf{samsum test \#137} (confidence: medium).\\ \emph{Reference:} Peyton is expecting Cameron to bring the video game. Cameron will probably be out for another week.\\ \emph{Generated:} Peyton has been asking Cameron to bring her a video game, but Cameron is busy and can't make it. Peyton suggests using a courier service instead.\\ \emph{Action items:} Cameron | Bring the video game to Peyton's home | ASAP | line 7 (verified)
+\item \textbf{samsum test \#582} (confidence: high).\\ \emph{Reference:} Michelle and Josh's plan to go to the movies tomorrow night is still valid. Josh will pick Michelle up at 7.\\ \emph{Generated:} Josh asks Michelle if they are still on for the movies tomorrow night, and she confirms. She also asks Josh to pick her up at 7.\\ \emph{Action items:} Josh | pick Michelle up at 7 | 7 | line 4 (verified)
+\item \textbf{samsum test \#782} (confidence: low).\\ \emph{Reference:} Fiona fell in love with his student, Conrad.\\ \emph{Generated:} Fiona has a crush on her 5-year-younger student, Conrad, and is considering pursuing a relationship despite the power imbalance and potential consequences.\\ \emph{Action items:} Fiona | Consider pursuing a relationship with Conrad | -- | line 3 (verified)
+\item \textbf{dialogsum test \#275} (confidence: medium).\\ \emph{Reference:} \#Person1\# rents an economy car in \#Person2\#'s shop.\\ \emph{Generated:} \#Person2\# inquires about renting an economy car and completes the form with \#Person1\#.\\ \emph{Action items:} \#Person2\# | rent an economy car | tomorrow morning | line 1 (verified)
+\end{itemize}
+The Josh/Michelle example shows the intended behaviour: a faithful summary and one verified item with the deadline copied from the chat. The Fiona/Wanda example shows the failure we flag: the generated summary adds an interpretation (``despite the power imbalance'') that is not in the chat, the grounding score drops, and the confidence label is \emph{low}.
+
+\section{Conclusions and Future Work}
+
+A small, locally served model becomes usable for a trust-sensitive task when retrieval and verification do the heavy lifting: hybrid retrieval finds the right conversation for 96\% of paraphrased queries within the top 5, every answer sentence is traceable to highlighted lines, and the system abstained on 17 of 20 questions it should not answer. We also learned where cheap checks stop working: lexical support verifies that words come from a source, not that they answer the question or keep the source's meaning. The same design applies directly to team chat tools (Slack, Teams), customer-support logs and meeting transcripts, where users need to know \emph{who agreed to what} and must be able to check it.
+
+\paragraph{Limitations.}\label{sec:limits} The support score is lexical: it catches invented names and tasks but
+not a wrong relation between correct words (``Ben will \emph{not} book the room''). Action items have no gold labels;
+the verification rate measures grounding, not recall. SAMSum conversations are scripted, so the archive does not
+contain real users' chats; and a 3B model sometimes merges or splits tasks.
+
+\paragraph{Future work.} Replace the lexical support score with an NLI-based entailment check
+\cite{min2023,es2023ragas}; annotate a few hundred conversations for action items to measure precision and recall;
+fine-tune a small summarizer as originally proposed and compare it with RAG few-shot prompting at equal latency;
+and add per-user archives (e.g.\ a Slack workspace) so that retrieval spans one's own history.
+
+\section{Contributions}
+
+Qingyu Cheng (solo project): problem definition, system design, data pipeline, retrieval, prompting and verification,
+front end, deployment, evaluation and this report. The implementation was developed with the help of an AI coding assistant (Claude); all design choices, experiments and results were reviewed by the author.
+
+\begin{thebibliography}{99}\small
+\bibitem{chen2021} Y. Chen, Y. Liu, L. Chen, Y. Zhang. DialogSum: A Real-Life Scenario Dialogue Summarization Dataset. \emph{Findings of ACL}, 2021.
+\bibitem{cormack2009} G. Cormack, C. Clarke, S. Buettcher. Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods. \emph{SIGIR}, 2009.
+\bibitem{es2023ragas} S. Es, J. James, L. Espinosa-Anke, S. Schockaert. RAGAS: Automated Evaluation of Retrieval Augmented Generation. \emph{arXiv:2309.15217}, 2023.
+\bibitem{gao2023alce} T. Gao, H. Yen, J. Yu, D. Chen. Enabling Large Language Models to Generate Text with Citations. \emph{EMNLP}, 2023.
+\bibitem{gliwa2019} B. Gliwa, I. Mochol, M. Biesek, A. Wawer. SAMSum Corpus: A Human-annotated Dialogue Dataset for Abstractive Summarization. \emph{Workshop on New Frontiers in Summarization}, 2019.
+\bibitem{lewis2020rag} P. Lewis et al. Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. \emph{NeurIPS}, 2020.
+\bibitem{lin2004} C.-Y. Lin. ROUGE: A Package for Automatic Evaluation of Summaries. \emph{Text Summarization Branches Out}, 2004.
+\bibitem{llama3} A. Dubey et al. The Llama 3 Herd of Models. \emph{arXiv:2407.21783}, 2024.
+\bibitem{maynez2020} J. Maynez, S. Narayan, B. Bohnet, R. McDonald. On Faithfulness and Factuality in Abstractive Summarization. \emph{ACL}, 2020.
+\bibitem{min2023} S. Min et al. FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. \emph{EMNLP}, 2023.
+\bibitem{nussbaum2024} Z. Nussbaum, J. Morris, B. Duderstadt, A. Mulyar. Nomic Embed: Training a Reproducible Long Context Text Embedder. \emph{arXiv:2402.01613}, 2024.
+\bibitem{purver2007} M. Purver, J. Dowding, J. Niekrasz, P. Ehlen, S. Noorbaloochi, S. Peters. Detecting and Summarizing Action Items in Multi-Party Dialogue. \emph{SIGdial}, 2007.
+\bibitem{robertson2009} S. Robertson, H. Zaragoza. The Probabilistic Relevance Framework: BM25 and Beyond. \emph{Foundations and Trends in IR}, 2009.
+\end{thebibliography}
+
+\end{document}

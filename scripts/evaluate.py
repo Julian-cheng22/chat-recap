@@ -125,6 +125,8 @@ def eval_abstention(store):
     for q in OUT_OF_SCOPE:
         r = pipeline.ask(store, q)
         out["out_of_scope"]["answered" if r["answerable"] else "abstained"] += 1
+        if r["answerable"]:
+            out["out_of_scope"].setdefault("answered_questions", []).append({"q": q, "answer": r["answer"], "sources": [p.label for p in r["passages"]]})
         sims_out.append(r["top_similarity"])
         if len(out["examples"]) < 6:
             out["examples"].append({"q": q, "answer": r["answer"], "confidence": r["confidence"],

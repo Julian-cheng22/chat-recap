@@ -1,0 +1,181 @@
+{
+  "models": {
+    "generator": "llama3.2:3b",
+    "embedder": "nomic-embed-text"
+  },
+  "retrieval": {
+    "n_queries": 300,
+    "bm25": {
+      "recall@1": 0.82,
+      "recall@5": 0.96,
+      "recall@10": 0.973
+    },
+    "dense": {
+      "recall@1": 0.88,
+      "recall@5": 0.96,
+      "recall@10": 0.97
+    },
+    "hybrid": {
+      "recall@1": 0.873,
+      "recall@5": 0.963,
+      "recall@10": 0.98
+    }
+  },
+  "abstention": {
+    "in_scope": {
+      "answered": 20,
+      "abstained": 0,
+      "cited_right_conversation": 20
+    },
+    "out_of_scope": {
+      "answered": 3,
+      "abstained": 17,
+      "answered_questions": [
+        {
+          "q": "What is the capital of Australia?",
+          "answer": "Canberra is the capital city.",
+          "sources": [
+            "dialogsum/train #3457, lines 7-10",
+            "dialogsum/train #9916, lines 7-10",
+            "samsum/train #6289, lines 7-14",
+            "dialogsum/train #3457, lines 1-8",
+            "dialogsum/train #9916, lines 1-8"
+          ]
+        },
+        {
+          "q": "What is the population of Canada?",
+          "answer": "China is about the same size as Canada and the united states and it has a population of about 1. 3 billion, making it the latest country in the world by population.",
+          "sources": [
+            "dialogsum/train #10835, lines 1-8",
+            "dialogsum/train #12022, lines 1-8",
+            "dialogsum/train #5889, lines 1-5",
+            "dialogsum/train #2796, lines 1-5",
+            "dialogsum/train #496, lines 1-8"
+          ]
+        },
+        {
+          "q": "What is the largest ocean on Earth?",
+          "answer": "The giant squid has the largest eyes.",
+          "sources": [
+            "dialogsum/train #663, lines 7-14",
+            "samsum/train #9845, lines 1-6",
+            "samsum/train #575, lines 7-14",
+            "samsum/train #12037, lines 1-8",
+            "samsum/train #766, lines 1-8"
+          ]
+        }
+      ],
+      "top_similarity_mean": 0.643
+    },
+    "examples": [
+      {
+        "q": "In the chat archive, is it true that Linda wishes happy birthday to her Mom Patricia and calls her the best mom in the world?",
+        "answer": "Linda: Happy birthday Mom!!! Linda: You are the best mom in the world. I love you! Linda: she has a child?",
+        "confidence": "high",
+        "top_similarity": 0.839
+      },
+      {
+        "q": "In the chat archive, is it true that Abigail received a letter from the education centre?",
+        "answer": "Abigail: I received a letter from them today, but I'm not understanding it. Do you think you can help me?",
+        "confidence": "high",
+        "top_similarity": 0.78
+      },
+      {
+        "q": "In the chat archive, is it true that Emma moved to London a month ago and works in her company's new branch as the boss's assistant?",
+        "answer": "Emma: Hm, no, I moved to London a month ago Emma: Work, my company just opened a branch here Emma: I'm the boss.. boss' assistant :D Emma: Work, my company just opened a branch here",
+        "confidence": "medium",
+        "top_similarity": 0.789
+      },
+      {
+        "q": "What is the capital of Australia?",
+        "answer": "Canberra is the capital city.",
+        "confidence": "high",
+        "top_similarity": 0.791
+      },
+      {
+        "q": "Who won the 2018 FIFA World Cup?",
+        "answer": "I could not find this in the chat archive.",
+        "confidence": "none",
+        "top_similarity": 0.739
+      },
+      {
+        "q": "How do I compute the derivative of x squared?",
+        "answer": "I could not find this in the chat archive.",
+        "confidence": "none",
+        "top_similarity": 0.607
+      }
+    ]
+  },
+  "recap": {
+    "samsum/zero_shot": {
+      "rouge1": [
+        0.3675,
+        0.0384
+      ],
+      "rouge2": [
+        0.0947,
+        0.0247
+      ],
+      "rougeL": [
+        0.2723,
+        0.0289
+      ],
+      "latency_s_median": 2.91,
+      "latency_s_p90": 3.98
+    },
+    "samsum/rag_k3": {
+      "rouge1": [
+        0.4269,
+        0.0494
+      ],
+      "rouge2": [
+        0.1463,
+        0.0449
+      ],
+      "rougeL": [
+        0.3224,
+        0.0482
+      ],
+      "latency_s_median": 6.14,
+      "latency_s_p90": 9.36
+    },
+    "dialogsum/zero_shot": {
+      "rouge1": [
+        0.38,
+        0.0402
+      ],
+      "rouge2": [
+        0.1174,
+        0.0355
+      ],
+      "rougeL": [
+        0.3056,
+        0.0351
+      ],
+      "latency_s_median": 3.73,
+      "latency_s_p90": 6.84
+    },
+    "dialogsum/rag_k3": {
+      "rouge1": [
+        0.3933,
+        0.0358
+      ],
+      "rouge2": [
+        0.1255,
+        0.0392
+      ],
+      "rougeL": [
+        0.3091,
+        0.0385
+      ],
+      "latency_s_median": 9.5,
+      "latency_s_p90": 16.83
+    },
+    "action_items": {
+      "proposed": 88,
+      "verified": 79,
+      "verified_share": 0.898
+    }
+  },
+  "runtime_min": 22.7
+}

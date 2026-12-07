@@ -102,7 +102,7 @@ $s(p)=\sum_r 1/(60+\mathrm{rank}_r(p))$ merges them, and the top $k$ (default 5)
 to give the supporting source numbers for each sentence, and to declare the question unanswerable otherwise.
 Output is constrained to JSON (\texttt{\{answerable, sentences:[\{text, sources\}]\}}), retried once if malformed.
 We then compute, in code: (i) the best cosine similarity between the question and any retrieved passage;
-below 0.55 the system abstains before calling the LLM; (ii) for each sentence, the share of its content words
+below 0.60 the system abstains before calling the LLM; (ii) for each sentence, the share of its content words
 (lower-cased, stop-words removed, crude 5-character stemming) found in the passages it cites (\emph{support});
 a sentence is supported if it cites a valid source and support $\ge 0.5$. The confidence label is
 \emph{high} if all sentences are supported and similarity $\ge 0.65$, \emph{medium} if at least half are,
@@ -139,13 +139,13 @@ verification rate rather than against gold labels (see Section~\ref{sec:limits})
 
 \section{Data and Data Analysis}
 
-\begin{figure}[h]
+@EDA_TABLE@
+
+\begin{figure}[ht]
 \centering
 \includegraphics[width=\linewidth]{../results/eda.png}
 \caption{Distributions over the indexed conversations.}
 \end{figure}
-
-@EDA_TABLE@
 
 \section{Results and Evaluation}
 

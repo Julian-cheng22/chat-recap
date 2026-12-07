@@ -1,0 +1,96 @@
+[
+  {
+    "source": "samsum",
+    "test_row": 137,
+    "dialogue": "Peyton: I have been asking you to bring that video game for me\nCameron: Honey, I am not having enough time to come home\nPeyton: When would you come home?\nCameron: I will have to stay out of town for another week i guess\nPeyton: Cant you just deliver that game through the courier? :P\nCameron: Dont be mean :/\nPeyton: Get the job done and come to home then. ASAP :P",
+    "reference": "Peyton is expecting Cameron to bring the video game. Cameron will probably be out for another week.",
+    "generated": "Peyton has been asking Cameron to bring her a video game, but Cameron is busy and can't make it. Peyton suggests using a courier service instead.",
+    "action_items": [
+      {
+        "who": "Cameron",
+        "what": "Bring the video game to Peyton's home",
+        "when": "ASAP",
+        "line": 7,
+        "evidence": "Peyton: Get the job done and come to home then. ASAP :P",
+        "verified": true,
+        "checks": "ok"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "source": "samsum",
+    "test_row": 582,
+    "dialogue": "Josh: Hey..\nMichelle: Hi\nJosh: so, are we still on for tomorrow night at the movies.\nMichelle: Yeah, pick me up at 7\nJosh: cool, cant wait,\nMichelle: Me too",
+    "reference": "Michelle and Josh's plan to go to the movies tomorrow night is still valid. Josh will pick Michelle up at 7.",
+    "generated": "Josh asks Michelle if they are still on for the movies tomorrow night, and she confirms. She also asks Josh to pick her up at 7.",
+    "action_items": [
+      {
+        "who": "Josh",
+        "what": "pick Michelle up at 7",
+        "when": "7",
+        "line": 4,
+        "evidence": "Michelle: Yeah, pick me up at 7",
+        "verified": true,
+        "checks": "ok"
+      }
+    ],
+    "confidence": "high"
+  },
+  {
+    "source": "samsum",
+    "test_row": 782,
+    "dialogue": "Fiona: I just can\u2019t stand it\nWanda: What again\nFiona: When I\u2019m in one room with him\u2026 I just go crazy\nWanda: Conrad?\nFiona: Yesss, he\u2019s absolutely lovely!!\nWanda: IT IS YOUR STUDENT\nFiona: So what? I mean sure, I know it\u2019s\u2026 inappropriate xd but still, he\u2019s only 5 years younger than me\nWanda: It\u2019s so fucked up, I knew you are crazy before but it\u2019s too much\nFiona: I knoooow when I come back home after the class I can\u2019t do anything for like an hour or two, I just listen to the music\nWanda: You\u2019re literally in love with him\nFiona: I mean I don\u2019t expect anything, we\u2019re from different worlds but\u2026 Yes, I just want to be around him. All the time xd\nWanda: So you need to do something about it\nFiona: Are you crazy, I can\u2019t!!\nWanda: Why not\nFiona: What would my boss say if she knew\nWanda: Will she know?\nFiona: How can I know what will he do, he can tell his mother as well\nWanda: Just go for it!!",
+    "reference": "Fiona fell in love with his student, Conrad.",
+    "generated": "Fiona has a crush on her 5-year-younger student, Conrad, and is considering pursuing a relationship despite the power imbalance and potential consequences.",
+    "action_items": [
+      {
+        "who": "Fiona",
+        "what": "Consider pursuing a relationship with Conrad",
+        "when": "",
+        "line": 3,
+        "evidence": "Fiona: When I\u2019m in one room with him\u2026 I just go crazy",
+        "verified": true,
+        "checks": "line corrected 11 -> 3"
+      }
+    ],
+    "confidence": "low"
+  },
+  {
+    "source": "dialogsum",
+    "test_row": 275,
+    "dialogue": "#Person1#: How much is it to rent an economy car? \n#Person2#: $19 a day or$129 a week, unlimited mileage. \n#Person1#: Could I have one for tomorrow morning? \n#Person2#: Could I see your driver's license? \n#Person1#: Sure here it is. \n#Person2#: Good. Now just complete this form. ",
+    "reference": "#Person1# rents an economy car in #Person2#'s shop.",
+    "generated": "#Person2# inquires about renting an economy car and completes the form with #Person1#.",
+    "action_items": [
+      {
+        "who": "#Person2#",
+        "what": "rent an economy car",
+        "when": "tomorrow morning",
+        "line": 1,
+        "evidence": "#Person1#: How much is it to rent an economy car?",
+        "verified": true,
+        "checks": "line corrected 3 -> 1"
+      }
+    ],
+    "confidence": "medium"
+  },
+  {
+    "source": "dialogsum",
+    "test_row": 1165,
+    "dialogue": "#Person1#: Gross! What are you doing to yourself? \n#Person2#: Chill! I'm just curling my eyelashes. \n#Person1#: It looks like some kind of primitive form of torture. \n#Person2#: You're such a wimp! You're afraid of an eyelash curler. \n#Person1#: Well, you might pinch your eyelid! Or lose an eyeball! \n#Person2#: It just makes my eyelashes curl upwards. ",
+    "reference": "#Person1# is afraid that eyelash curler may hurt #Person2#'s eyes.",
+    "generated": "#Person1# reacts negatively to #Person2#'s eyelash curling. #Person2# teases #Person1# about being afraid.",
+    "action_items": [],
+    "confidence": "medium"
+  },
+  {
+    "source": "dialogsum",
+    "test_row": 129,
+    "dialogue": "#Person1#: Don't tell me you're bored already?\n#Person2#: Well, yeah, I am.\n#Person1#: We just got here. You will have to find a way to entertain yourself then.\n#Person2#: What can I do? There are just a bunch of boring people giving boring speeches.\n#Person1#: Too bad. I have to sit through it, so you do, too. Even if it's a little boring, it's important for me to be here. I have to listen carefully, take notes and then interview some of the speakers afterward. I work for the Daily News after all. Didn't you bring anything to read?\n#Person2#: I brought my iPod and some headphones. Would it be rude to listen to some music?\n#Person1#: Yes, it would. I might have a few old newspapers in my bag. You could read them. They also have sections with games in them, like crossword puzzles. That will keep you busy for a while.\n#Person2#: I hate crosswords. Do the papers have comic sections in them?\n#Person1#: You'll probably find some. Now be quiet! Another man is getting up to speak. I really have to pay attention to this one. It's the head of the charity organization.",
+    "reference": "#Person2# feels bored with the meeting. #Person1# gives #Person2# some suggestions on how to entertain but finally asks #Person2# to keep quiet.",
+    "generated": "#Person1# asks #Person2# to be quiet and listen to a speech, and #Person2# is given alternative ways to pass the time.",
+    "action_items": [],
+    "confidence": "low"
+  }
+]

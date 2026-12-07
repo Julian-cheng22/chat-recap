@@ -16,7 +16,7 @@ Chat Recap is a retrieval-augmented system for chat conversations, served entire
 
 | Check | Where |
 |---|---|
-| No retrieved passage is similar enough (cosine < 0.55) → the system answers *"I could not find this in the chat archive."* instead of guessing | Ask |
+| No retrieved passage is similar enough (cosine < 0.60) → the system answers *"I could not find this in the chat archive."* instead of guessing | Ask |
 | The model may also declare the question unanswerable from the sources | Ask |
 | Each answer sentence must cite sources; the share of its content words found in the cited passages is shown, weakly supported sentences are flagged | Ask |
 | Confidence label (high / medium / low / none) computed by code from retrieval similarity and citation support — not self-reported by the LLM | Ask, Recap |

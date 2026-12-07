@@ -211,7 +211,8 @@ def _verify_item(item: dict, lines: list[tuple[str, str]], chat_lower: str) -> d
         checks.append("task wording not found in the chat")
 
     who_tokens = [t for t in re.findall(r"[a-z]+", who.lower()) if len(t) > 1]
-    who_ok = who.lower() in GENERIC_WHO or any(re.search(rf"\b{re.escape(t)}\b", chat_lower) for t in who_tokens)
+    who_ok = (who.lower() in GENERIC_WHO or (len(who) > 1 and who.lower() in chat_lower)
+              or any(re.search(rf"\b{re.escape(t)}\b", chat_lower) for t in who_tokens))
     if not who_ok:
         checks.append(f'"{who}" does not appear in the chat')
 
